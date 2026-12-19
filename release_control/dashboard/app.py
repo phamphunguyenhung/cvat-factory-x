@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 
 from release_control.adapters.cvat_adapter import CvatConnector
 from release_control.adapters.mlflow_adapter import MlflowTracker
-from release_control.config import ControlTowerConfig
+from release_control.audit import AuditLog
+from release_control.config import ControlTowerConfig, read_only
 from release_control.contracts.engine import ContractEngine
 from release_control.db import ControlTowerDB
 from release_control.fault_lab.benchmark import FaultBenchmarker
@@ -64,6 +65,7 @@ class ApproveRequest(BaseModel):
     approval_type: str = Field(pattern="^(qc|privacy|QC|PRIVACY)$")
     verdict: str = "APPROVED"
     note: str = ""
+    same_person_ok: bool = False  # cho phep cung mot nguoi la QC + privacy (se ghi ro trong audit)
 
 
 class AcceptRequest(BaseModel):
@@ -203,6 +205,12 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
+    # Showcase Mission Control (V3): router chi doc/ghi qua ShowcaseOrchestrator, khong co endpoint approve/publish/ACK.
+    from release_control.showcase import presenter_api as _presenter_api
+
+    app.include_router(_presenter_api.router)
+    app.add_api_route("/showcase", _presenter_api.showcase_page, methods=["GET"], include_in_schema=False)
+
     @app.get("/", response_class=HTMLResponse)
     def serve_dashboard() -> Any:
         index_path = _STATIC_DIR / "index.html"
@@ -334,8 +342,8 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
             target_type="training_run",
             target_id=f"mlflow_run:{mlflow_run['run_id']}",
             relation="trained_in",
-            evidence_status="verified",
-            metadata={"run_origin": "simulated_demo", "model_name": "yolo11n-coco250"},
+            evidence_status="unverified",
+            metadata={"run_origin": "simulated_demo", "model_name": "yolo11n-coco250", "simulated": True},
         )
         lineage_tracker.record_edge(
             source_type="training_run",
@@ -343,8 +351,8 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
             target_type="model",
             target_id="model:yolo11n-coco250",
             relation="produces_model",
-            evidence_status="verified",
-            metadata={"run_origin": "simulated_demo"},
+            evidence_status="unverified",
+            metadata={"run_origin": "simulated_demo", "simulated": True},
         )
 
         passport = evidence_builder.build_passport(
@@ -568,8 +576,22 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
             "passport_sha256": passport.passport_sha256,
         }
 
+    audit_log = AuditLog(cfg.artifacts_dir / "release_control_demo" / "audit.jsonl")
+
+    def _guard_write(action: str, release_id: str, who: str, who_field: str) -> str:
+        if read_only():
+            audit_log.append(actor=who or "?", action=f"{action}.denied", target=release_id,
+                             inputs={"reason": "RC_READ_ONLY"})
+            raise HTTPException(status_code=403, detail=f"RC_READ_ONLY=1: chan {action}")
+        who = (who or "").strip()
+        if not who:
+            raise HTTPException(status_code=400, detail=f"{who_field} khong duoc rong")
+        return who
+
     @app.post("/api/releases/{release_id}/approve")
     def approve_release_endpoint(release_id: str, req: ApproveRequest) -> dict[str, Any]:
+        actor = _guard_write("approve", release_id, req.actor, "actor")
+        req = req.model_copy(update={"actor": actor})
         try:
             release = gate.submit_approval(
                 release_id=release_id,
@@ -581,11 +603,13 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
             auto_approved = False
             if release.status == ReleaseStatus.VALIDATED:
                 approvals = db.list_approvals(release_id)
-                latest_by_role = {a.role.lower(): a.decision for a in approvals}
-                if (
-                    latest_by_role.get("qc") == "APPROVED"
-                    and latest_by_role.get("privacy") == "APPROVED"
-                ):
+                latest = {a.role.lower(): a for a in approvals}
+                qc_rec, pr_rec = latest.get("qc"), latest.get("privacy")
+                both_ok = bool(
+                    qc_rec and pr_rec and qc_rec.decision == "APPROVED" and pr_rec.decision == "APPROVED"
+                )
+                distinct = both_ok and qc_rec.approver.strip().lower() != pr_rec.approver.strip().lower()
+                if both_ok and (distinct or req.same_person_ok):
                     release = gate.approve_release(release_id)
                     auto_approved = True
         except KeyError as exc:
@@ -593,6 +617,12 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+        audit_log.append(
+            actor=actor, action="approve", target=release_id,
+            inputs={"approval_type": req.approval_type, "verdict": req.verdict, "same_person_ok": req.same_person_ok},
+            outputs={"status": release.status.value, "auto_transitioned_to_approved": auto_approved,
+                     "needs_second_person": both_ok and not auto_approved},
+        )
         evidence_builder.build_passport(
             release_id=release_id,
             output_path=cfg.reports_dir / "RELEASE_EVIDENCE.json",
@@ -604,13 +634,16 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
         }
 
     @app.post("/api/releases/{release_id}/publish")
-    def publish_release_endpoint(release_id: str) -> dict[str, Any]:
+    def publish_release_endpoint(release_id: str, publisher: str = "") -> dict[str, Any]:
+        publisher = _guard_write("publish", release_id, publisher, "publisher")
         try:
             release = gate.publish_release(release_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        audit_log.append(actor=publisher, action="publish", target=release_id,
+                         outputs={"status": release.status.value})
 
         evidence_builder.build_passport(
             release_id=release_id,
@@ -623,6 +656,8 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
 
     @app.post("/api/releases/{release_id}/accept")
     def accept_release_endpoint(release_id: str, req: AcceptRequest) -> dict[str, Any]:
+        consumer = _guard_write("accept", release_id, req.consumer, "consumer")
+        req = req.model_copy(update={"consumer": consumer})
         try:
             release = gate.accept_release(
                 release_id=release_id,
@@ -636,6 +671,9 @@ def create_app(config: ControlTowerConfig | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+        audit_log.append(actor=consumer, action="accept", target=release_id,
+                         inputs={"consumer_version": req.consumer_version, "verified_sha256": req.verified_sha256},
+                         outputs={"status": release.status.value})
         evidence_builder.build_passport(
             release_id=release_id,
             output_path=cfg.reports_dir / "RELEASE_EVIDENCE.json",

@@ -12,3 +12,20 @@ Dữ liệu: dataset thực của bài lab Day 10, `labs\K5-L23-Day10-Dataset-Re
 | 4:15–5:00 | 6. Evidence | Mở release evidence/passport | Thiếu QC/privacy thì không release; không có ACK thì không ghi ACCEPTED |
 
 Lưu ý khi trình bày: nếu một bước lỗi hoặc kết quả khác kỳ vọng thì nói đúng như vậy; không chỉnh số liệu. Mục tiêu 2 triệu frame chưa đạt (xem `ACCEPTANCE.md`).
+
+## Demo live trên job CVAT mới (CVAT local)
+
+Chi tiết luồng: `DEMO_EXPERIENCE.md`. Cần CVAT local chạy ở `http://localhost:8080` và credential local (`CVAT_LOCAL_TOKEN` hoặc `CVAT_LOCAL_USER` + `CVAT_LOCAL_PASSWORD`). Agent chỉ ghi vào task do chính nó tạo (write-guard); không chạm `cvat.edufun.ai`.
+
+| Bước | Lệnh (`python -X utf8 -m release_control.cli_live ...`) | Chỉ ra gì |
+| :-- | :-- | :-- |
+| 0 | `ingest --n 20` | Task `RC-DEMO-<giờ>` mới, job trống (0 shape), link mở job |
+| 1 | `prelabel` | Box nháp `source=auto` xuất hiện trong job |
+| 2 | `route` | Hàng đợi review theo điểm rủi ro (không phải bằng chứng đúng/sai) |
+| 3 | (trong CVAT) | Người duyệt sửa tay vài frame; agent không tự duyệt |
+| 4 | `pull` | Export job -> YOLO + `manifest.json` (sha256 thật) -> snapshot v1 -> validate. `scene_id`/`split` lấy từ manifest nguồn và là giả lập |
+| 5 | `inject` | T6+T5 chỉ trên bản sao local -> vẫn parse được -> HOLD + bằng chứng |
+| 6 | `trace` | Cạnh lineage; cạnh giả lập gắn `simulated` |
+| 7 | `restore` | Restore snapshot sạch, so digest, validate lại; không publish/ACK nếu không có `--approver`/`--consumer` thật |
+
+Chạy gộp: `scripts\run_demo_live.ps1` (dừng ở "CHỜ NGƯỜI DUYỆT trong CVAT" rồi Enter). Chạy tự động để kiểm thử: `scripts\run_demo_live.ps1 -NoWait -N 10` (bước người bị bỏ qua, nhãn pull là nhãn nháp của agent, chưa ai duyệt). Dọn: `... cli_live cleanup` (chỉ xóa task trong `session.json`). Audit log: `artifacts\release_control_demo\audit.jsonl`.

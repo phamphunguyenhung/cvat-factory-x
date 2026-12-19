@@ -134,14 +134,15 @@ class ImpactAnalyzer:
                             ),
                             "depth": 0,
                         }
+                    run_status = self._run_evidence_status(run.get("run_origin", ""))
                     edge_key = f"mlflow:{source_anchor}->{run_node_id}"
                     collected_edges[edge_key] = {
                         "edge_id": edge_key,
                         "source_id": source_anchor,
                         "target_id": run_node_id,
                         "relation": "trained_in",
-                        "evidence_status": "verified",
-                        "metadata": {"run_origin": run.get("run_origin", "")},
+                        "evidence_status": run_status,
+                        "metadata": {"run_origin": run.get("run_origin", "") or "unknown"},
                     }
                     model_name = run.get("model_name")
                     if model_name:
@@ -158,8 +159,8 @@ class ImpactAnalyzer:
                             "source_id": run_node_id,
                             "target_id": model_node_id,
                             "relation": "produced_model",
-                            "evidence_status": "verified",
-                            "metadata": {"run_origin": run.get("run_origin", "")},
+                            "evidence_status": run_status,
+                            "metadata": {"run_origin": run.get("run_origin", "") or "unknown"},
                         }
 
         return {
@@ -169,6 +170,15 @@ class ImpactAnalyzer:
             "edges": list(collected_edges.values()),
             "mlflow_runs": mlflow_runs,
         }
+
+    @staticmethod
+    def _run_evidence_status(origin: str) -> str:
+        """Chi run MLflow that (actual_mlflow) moi verified; mo phong -> simulated; con lai unverified."""
+        if origin == "actual_mlflow":
+            return "verified"
+        if origin == "simulated_demo":
+            return "simulated"
+        return "unverified"
 
     @staticmethod
     def _infer_node_type(
@@ -255,6 +265,7 @@ class ImpactAnalyzer:
 
         actual_mlflow: list[dict[str, Any]] = []
         simulated_demo: list[dict[str, Any]] = []
+        unverified_runs: list[dict[str, Any]] = []
         models_map: dict[str, dict[str, Any]] = {}
 
         for run in bfs_result["mlflow_runs"]:
@@ -264,7 +275,7 @@ class ImpactAnalyzer:
             elif origin == "simulated_demo":
                 simulated_demo.append(run)
             else:
-                actual_mlflow.append(run)
+                unverified_runs.append(run)
 
             model_name = run.get("model_name")
             if model_name:
@@ -327,6 +338,7 @@ class ImpactAnalyzer:
             "training_runs": {
                 "actual_mlflow": actual_mlflow,
                 "simulated_demo": simulated_demo,
+                "unverified": unverified_runs,
             },
             "models": models,
             "graph": {

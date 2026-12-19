@@ -8,6 +8,7 @@ deterministic shape list, so re-running never duplicates boxes.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -18,6 +19,8 @@ CHECKPOINT_CANDIDATES = [
     LEARNING / "cvat" / "models" / "checkpoints" / "yolo26n.pt",
     LEARNING / "models" / "yolo11n.pt",
 ]
+META_PATH = PROJECT / "artifacts" / "release_control_demo" / "prelabel_meta.json"
+AUDIT_PATH = PROJECT / "artifacts" / "release_control_demo" / "audit.jsonl"
 ACTOR = "agent.prelabel"
 
 
@@ -89,26 +92,20 @@ def load_detector(checkpoint: Path | None = None):
 
 
 def _audit(session: dict, action: str, target: str, **kw):
-    # TODO: remove guard once release_control.audit is guaranteed present.
+    """Ghi audit hash-chain; loi audit khong lam hong luong chinh nhung duoc bao ra stderr."""
+    import sys
+    from release_control.audit import AuditLog
     try:
-        from release_control.audit import AuditLog
-    except Exception:
-        return None
-    try:
-        from release_control import config
-        path = Path(getattr(config, "AUDIT_PATH", PROJECT / "artifacts" / "release_control_demo" / "audit.jsonl"))
-    except Exception:
-        path = PROJECT / "artifacts" / "release_control_demo" / "audit.jsonl"
-    try:
-        return AuditLog(path).append(ACTOR, action, target, **kw)
-    except Exception:
+        return AuditLog(AUDIT_PATH).append(ACTOR, action, target, **kw)
+    except Exception as exc:
+        print(f"[canh bao] audit that bai: {exc}", file=sys.stderr)
         return None
 
 
-def build_shapes(session: dict, detector) -> list[dict]:
+def build_shapes(session: dict, detector):
     label_map = session.get("label_map", {})
     version = getattr(detector, "model_version", "unknown")
-    shapes = []
+    shapes, meta = [], []
     for frame, name in enumerate(session.get("image_files", [])):
         for d in detector.detect(resolve_image(name)):
             lid = label_map.get(d["label"])
@@ -118,12 +115,14 @@ def build_shapes(session: dict, detector) -> list[dict]:
                 "type": "rectangle", "frame": frame, "label_id": lid,
                 "label": d["label"], "points": [round(v, 2) for v in d["box"]],
                 "source": "auto", "occluded": False, "z_order": 0,
-                "attributes": [{"name": "model_version", "value": version},
-                               {"name": "confidence", "value": f"{d['confidence']:.4f}"}],
-                "confidence": d["confidence"], "model_version": version,
-                "simulated": bool(getattr(detector, "simulated", False)),
+                # CVAT labels here declare no attributes, so model_version/confidence
+                # cannot be CVAT attributes; they go to META_PATH (sidecar) + audit.
+                "attributes": [],
             })
-    return shapes
+            meta.append({"frame": frame, "points": shapes[-1]["points"], "label": d["label"],
+                         "confidence": d["confidence"], "model_version": version,
+                         "simulated": bool(getattr(detector, "simulated", False))})
+    return shapes, meta
 
 
 def run_prelabel(session: dict, client=None, detector=None) -> dict:
@@ -131,13 +130,16 @@ def run_prelabel(session: dict, client=None, detector=None) -> dict:
         from release_control.demo_session.session import CvatDemoClient
         client = CvatDemoClient()
     detector = detector or load_detector()
-    shapes = build_shapes(session, detector)
+    shapes, meta = build_shapes(session, detector)
     target = f"task:{session.get('task_id')}/job:{session.get('job_id')}"
     try:
         client.put_annotations(shapes)
     except Exception as e:  # incl. WriteDenied: audit and re-raise
         _audit(session, "prelabel.DENIED", target, evidence={"error": repr(e)})
         raise
+    META_PATH.parent.mkdir(parents=True, exist_ok=True)
+    META_PATH.write_text(json.dumps({"job_id": session.get("job_id"), "shapes": meta}, indent=1),
+                         encoding="utf-8")
     simulated = bool(getattr(detector, "simulated", False))
     result = {"job_id": session.get("job_id"), "task_id": session.get("task_id"),
               "frames": len(session.get("image_files", [])), "shapes_written": len(shapes),

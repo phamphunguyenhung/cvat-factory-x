@@ -63,6 +63,30 @@ def validate_privacy(
 
     images = manifest.get("images", [])
     if isinstance(images, list):
+        # privacy_cleared khong phai True (None/"unknown"/thieu gia tri khi khoa co mat) = chua co bang chung -> human review/HOLD.
+        unknown = [
+            resolve_image_id(e, i)
+            for i, e in enumerate(images)
+            if isinstance(e, dict)
+            and "privacy_cleared" in e
+            and e["privacy_cleared"] is not True
+            and not _extract_privacy_flags(e)[2]
+            and not m_approved
+        ]
+        if unknown:
+            issues.append(
+                ValidationIssue(
+                    code="PRIVACY_UNKNOWN",
+                    fault_type="PRIVACY",
+                    severity="WARNING",
+                    message=(
+                        f"{len(unknown)} anh co privacy_cleared=unknown (chua co bang chung duyet privacy): "
+                        "can human review truoc khi release."
+                    ),
+                    requires_human_review=True,
+                    details={"unknown_count": len(unknown), "sample_image_ids": unknown[:5]},
+                )
+            )
         for idx, entry in enumerate(images):
             if not isinstance(entry, dict):
                 continue

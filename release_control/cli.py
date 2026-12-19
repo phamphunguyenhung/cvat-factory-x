@@ -35,6 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     demo_p.add_argument("--source-dir", type=Path, default=None, help="Dataset sach (mac dinh demo/coco128_clean).")
     demo_p.add_argument("--approver", default=None, help="Nguoi duyet THAT (qc+privacy). Khong co -> dung o VALIDATED.")
     demo_p.add_argument("--consumer", default=None, help="Consumer THAT de ACK. Khong co -> khong ACCEPTED.")
+    demo_p.add_argument("--privacy-approver", default=None, help="Nguoi duyet privacy (khac --approver).")
+    demo_p.add_argument("--same-person-ok", action="store_true",
+                        help="Cho phep mot nguoi duyet ca QC lan privacy (se ghi audit).")
     demo_p.add_argument(
         "--no-reset",
         action="store_true",
@@ -128,7 +131,10 @@ def build_parser() -> argparse.ArgumentParser:
     rel_p.add_argument("--digest", help="Snapshot digest/id (create).")
     rel_p.add_argument("--dataset-dir", type=Path, help="Thu muc dataset de validate.")
     rel_p.add_argument("--guideline-version", default="v2.0")
-    rel_p.add_argument("--approver", help="Nguoi duyet that (approve): ghi qc+privacy APPROVED.")
+    rel_p.add_argument("--approver", help="Nguoi duyet QC that (approve).")
+    rel_p.add_argument("--privacy-approver", help="Nguoi duyet privacy (khac --approver).")
+    rel_p.add_argument("--same-person-ok", action="store_true",
+                       help="Cho phep mot nguoi duyet ca QC lan privacy (ghi audit).")
     rel_p.add_argument("--consumer", help="Consumer that (accept).")
 
     return parser
@@ -150,6 +156,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ReadOnlyError as exc:
         print(f"[CHAN] {exc}")
         return 3
+
+
+def _audit_cli(config: ControlTowerConfig, actor: str, action: str, target: str, **inputs: Any) -> None:
+    from release_control.audit import AuditLog
+
+    AuditLog(config.artifacts_dir / "release_control_demo" / "audit.jsonl").append(
+        actor=actor, action=action, target=target, inputs=inputs)
+
+
+def _submit_dual_approval(gate: Any, config: ControlTowerConfig, rid: str, args: Any) -> bool:
+    """QC + privacy phai la hai nguoi khac nhau, tru khi --same-person-ok (ghi audit). False = bi chan."""
+    qc = args.approver
+    privacy = getattr(args, "privacy_approver", None) or qc
+    same = qc.strip().lower() == privacy.strip().lower()
+    if same and not getattr(args, "same_person_ok", False):
+        print("[CHAN] QC va privacy phai do 2 nguoi khac nhau (--privacy-approver), "
+              "hoac them --same-person-ok de ghi nhan ro cung mot nguoi.")
+        return False
+    note_same = " (cung mot nguoi, --same-person-ok)" if same else ""
+    gate.submit_approval(rid, "qc", qc, "approved", "CLI --approver" + note_same)
+    gate.submit_approval(rid, "privacy", privacy, "approved", "CLI --privacy-approver" + note_same)
+    _audit_cli(config, qc, "approve", rid, qc_approver=qc, privacy_approver=privacy, same_person=same)
+    return True
 
 
 def _vi_report(r: Any) -> str:
@@ -258,8 +287,8 @@ def _run_demo(args: Any, config: ControlTowerConfig) -> int:
     print(f"[4] Restore: digest khop={digest_ok}; validate lai: {_vi_report(r4)} -> v2 = {rel4.status.value}")
     ok &= digest_ok and rel4.status.value == "VALIDATED"
     if args.approver:
-        for role in ("qc", "privacy"):
-            gate.submit_approval(rel4.release_id, role, args.approver, "approved", "CLI --approver")
+        if not _submit_dual_approval(gate, config, rel4.release_id, args):
+            return 2
         gate.approve_release(rel4.release_id)
         rel4 = gate.publish_release(rel4.release_id)
         if args.consumer:
@@ -304,8 +333,8 @@ def _dispatch(args: Any, parser: argparse.ArgumentParser, config: ControlTowerCo
             if not args.approver:
                 print("[CHAN] Can --approver that; khong tu bia approval.")
                 return 2
-            for role in ("qc", "privacy"):
-                gate.submit_approval(rid, role, args.approver, "approved", "CLI --approver")
+            if not _submit_dual_approval(gate, config, rid, args):
+                return 2
             rec = gate.approve_release(rid)
         elif args.action == "publish":
             rec = gate.publish_release(rid)

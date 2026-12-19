@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $ProjectRoot
 
@@ -18,4 +18,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host ""
 Write-Host "Mở dashboard:" -ForegroundColor Yellow
-Write-Host "  python -X utf8 -m uvicorn dashboard.app:app --port 8765"
+Write-Host "  python -X utf8 -m uvicorn release_control.dashboard.app:app --port 8765"

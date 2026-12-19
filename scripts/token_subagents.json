@@ -1,0 +1,21 @@
+[
+  {"task": "copy-factory-source", "tokens": 80610},
+  {"task": "copy-env", "tokens": 76415},
+  {"task": "copy-lab-reference", "tokens": 70233},
+  {"task": "demo-dataset v1 (tu sinh, da bo)", "tokens": 59605},
+  {"task": "demo-dataset v2 (du lieu lab that)", "tokens": 64840},
+  {"task": "cli+dotenv", "tokens": 93446},
+  {"task": "scale-module", "tokens": 59669},
+  {"task": "docs+scripts", "tokens": 58600},
+  {"task": "dashboard v1", "tokens": 75967},
+  {"task": "cvat-session", "tokens": 75439},
+  {"task": "prelabel+routing", "tokens": 68656},
+  {"task": "audit+write-guard+audit-codebase", "tokens": 109633},
+  {"task": "dashboard agent-console", "tokens": 70111},
+  {"task": "pull+live", "tokens": 105706},
+  {"task": "fix-audit-blockers", "tokens": 99293},
+  {"task": "review-experience", "tokens": 68744},
+  {"task": "showcase-ui", "tokens": 73806},
+  {"task": "demo-qa", "tokens": 85583},
+  {"task": "showcase-orchestrator", "tokens": 124134}
+]

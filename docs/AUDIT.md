@@ -15,11 +15,11 @@ Module moi: `release_control/audit/__init__.py` (AuditLog hash-chain, guard_writ
 ## Bang phat hien
 | # | Muc do | File:dong | Mo ta | De xuat |
 |---|---|---|---|---|
-| 1 | CAO | dashboard/app.py:331-348 | Bootstrap ghi canh `release -trained_in-> training_run` va `produces_model` voi `evidence_status="verified"` du la `run_origin="simulated_demo"` (khong co training that). Vi pham "lineage chi canh co bang chung". | Dat `evidence_status="unverified"` + `metadata.simulated=True` (nhu cli.py:237-239 da lam dung). |
-| 2 | CAO | lineage/impact.py:137-163 | Canh MLflow tu run duoc gan cung `evidence_status="verified"` bat ke `run_origin`; dong 266-267 run khong ro origin bi xep vao `actual_mlflow`. | Dung `run.run_origin == "actual_mlflow"` moi verified; con lai unverified; origin la la `unknown`. |
-| 3 | CAO | adapters/cvat_adapter.py:248, 341 | Manifest sinh ra hard-code `"privacy_cleared": True` cho moi anh (coco250 & cvat cache edufun) -> bia ket qua privacy, validator co the pass nho co nay. | De `None`/`False` (chua duyet); chi True khi co ApprovalRecord privacy that. |
-| 4 | CAO | dashboard/app.py:571-646 | Endpoint approve/publish/accept khong xac thuc, khong guard RC_READ_ONLY, khong ghi audit; `actor`/`consumer` la chuoi tu do -> ai goi API cung "ky" qc+privacy+ACK; approve tu nhay APPROVED (dong 582-590). | Them AuditLog + yeu cau header/nguoi duyet that; khoi auto-approve; bind 127.0.0.1 (da mac dinh o cli.py:115) va chan ghi khi RC_READ_ONLY. |
-| 5 | CAO | cli.py:260-263, 307-308 | Mot `--approver` duy nhat ghi dong thoi qc va privacy APPROVED (note "CLI --approver") -> mot nguoi tu duyet hai vai tro. | Yeu cau `--qc-approver` va `--privacy-approver` rieng, khac nhau (hoac xac nhan co chu ky). |
+| 1 | CAO - DA SUA | dashboard/app.py:331-348 | Bootstrap ghi canh `release -trained_in-> training_run` va `produces_model` voi `evidence_status="verified"` du la `run_origin="simulated_demo"` (khong co training that). Vi pham "lineage chi canh co bang chung". | Dat `evidence_status="unverified"` + `metadata.simulated=True` (nhu cli.py:237-239 da lam dung). |
+| 2 | CAO - DA SUA | lineage/impact.py:137-163 | Canh MLflow tu run duoc gan cung `evidence_status="verified"` bat ke `run_origin`; dong 266-267 run khong ro origin bi xep vao `actual_mlflow`. | Dung `run.run_origin == "actual_mlflow"` moi verified; con lai unverified; origin la la `unknown`. |
+| 3 | CAO - DA SUA | adapters/cvat_adapter.py:248, 341 | Manifest sinh ra hard-code `"privacy_cleared": True` cho moi anh (coco250 & cvat cache edufun) -> bia ket qua privacy, validator co the pass nho co nay. | De `None`/`False` (chua duyet); chi True khi co ApprovalRecord privacy that. |
+| 4 | CAO - DA SUA | dashboard/app.py:571-646 | Endpoint approve/publish/accept khong xac thuc, khong guard RC_READ_ONLY, khong ghi audit; `actor`/`consumer` la chuoi tu do -> ai goi API cung "ky" qc+privacy+ACK; approve tu nhay APPROVED (dong 582-590). | Them AuditLog + yeu cau header/nguoi duyet that; khoi auto-approve; bind 127.0.0.1 (da mac dinh o cli.py:115) va chan ghi khi RC_READ_ONLY. |
+| 5 | CAO - DA SUA | cli.py:260-263, 307-308 | Mot `--approver` duy nhat ghi dong thoi qc va privacy APPROVED (note "CLI --approver") -> mot nguoi tu duyet hai vai tro. | Yeu cau `--qc-approver` va `--privacy-approver` rieng, khac nhau (hoac xac nhan co chu ky). |
 | 6 | TB | config.py:41-43 + toan repo | `guard_cvat_write` chi duoc test goi, khong module nao goi; `RC_READ_ONLY` khong chan gi thuc te. Khong co write-guard host/task trong code cu (da co `audit.guard_write` moi nhung chua duoc noi). | Goi `audit.guard_write` truoc moi thao tac ghi CVAT (CvatDemoClient.put_annotations); ghi audit moi lenh CLI. |
 | 7 | TB | cli.py:316, app.py:625-646 | `accept` khong bat buoc `verified_sha256` (None) -> ACK khong gan voi digest bao ve. | Bat buoc consumer cung cap digest va so sanh voi snapshot cua release. |
 | 8 | TB | cli.py:195, versions/restore.py:59, fault_lab/inject.py:110, demo/run_e2e.py:122 | `shutil.rmtree` tren duong dan nguoi dung truyen (`restore <target_dir>`) khong kiem tra nam trong artifacts/ -> co the xoa thu muc tuy y. | Chi rmtree khi target nam duoi `config.artifacts_dir`; nguoc lai tu choi. |
@@ -31,3 +31,12 @@ Module moi: `release_control/audit/__init__.py` (AuditLog hash-chain, guard_writ
 ## Khong tim thay
 - Khong thay code ghi len `cvat.edufun.ai` (adapter dat `write_enabled=False`; CLI khong goi API ghi CVAT). Rui ro chi o #6 (chua co guard that khi CvatDemoClient duoc them).
 - Khong thay approval/ACK/training bia tu dong trong luong CLI mac dinh (chi khi co `--approver/--consumer`); rui ro bia nam o #1, #2, #3, #4.
+
+## Da sua (ban va nghiem trong)
+- #1 dashboard bootstrap: canh run mo phong ghi `unverified` + `simulated=True`.
+- #2 impact.py: chi `actual_mlflow` la verified; `simulated_demo` -> `simulated`; origin la -> `unverified` (bucket `training_runs.unverified`, khong con tron vao actual_mlflow).
+- #3 cvat_adapter `privacy_cleared=None` (unknown); validators/privacy.py phat `PRIVACY_UNKNOWN` (requires_human_review) -> gate.submit_validation chuyen HOLD.
+- #4 dashboard approve/publish/accept: chan khi RC_READ_ONLY, bat buoc approver/publisher/consumer khong rong, ghi AuditLog (`artifacts/release_control_demo/audit.jsonl`); tu APPROVED chi khi qc+privacy do 2 nguoi khac nhau hoac `same_person_ok=true`.
+- #5 cli: `--approver` (QC) + `--privacy-approver`; cung mot nguoi bi chan tru `--same-person-ok`; ghi audit.
+- Agent: prelabel noi audit truc tiep (loi in stderr); routing coi box khong khop prelabel_meta la `disagreement` + uncertainty trung tinh 0.5 (khong con confidence=0).
+- test_cli demo dung artifacts tmp (het loi khoa mlflow.db). pytest: 47 passed.

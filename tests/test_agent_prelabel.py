@@ -1,3 +1,5 @@
+import pytest
+from release_control.agent import prelabel
 from release_control.agent.prelabel import SimulatedDetector, run_prelabel
 from release_control.agent.routing import route
 
@@ -23,6 +25,11 @@ class FixedDetector:
                 for i in range(n)]
 
 
+@pytest.fixture(autouse=True)
+def _meta(tmp_path, monkeypatch):
+    monkeypatch.setattr(prelabel, "META_PATH", tmp_path / "meta.json")
+
+
 SESSION = {"task_id": 1, "job_id": 2, "label_map": {"person": 7},
            "image_files": [f"img{i}.jpg" for i in range(6)]}
 
@@ -34,13 +41,15 @@ def test_prelabel_idempotent_and_auto():
     r2 = run_prelabel(SESSION, client=c, detector=FixedDetector())
     assert c.shapes == first and r1["shapes_written"] == r2["shapes_written"] == len(first)
     assert first and all(s["source"] == "auto" and s["label_id"] == 7 for s in first)
-    assert {a["name"] for a in first[0]["attributes"]} == {"model_version", "confidence"}
+    import json
+    meta = json.loads(prelabel.META_PATH.read_text())["shapes"]
+    assert len(meta) == len(first) and meta[0]["model_version"] == "fake-1"
 
 
 def test_simulated_flagged():
     c = FakeClient()
     r = run_prelabel(SESSION, client=c, detector=SimulatedDetector())
-    assert r["simulated"] is True and all(s["simulated"] for s in c.shapes)
+    assert r["simulated"] is True and all(m["simulated"] for m in __import__("json").loads(prelabel.META_PATH.read_text())["shapes"])
 
 
 def test_unknown_label_skipped():

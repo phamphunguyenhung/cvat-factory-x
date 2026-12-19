@@ -245,7 +245,7 @@ class CvatConnector:
                     "scene_id": scene_id,
                     "split": split,
                     "guideline_version": guideline_version,
-                    "privacy_cleared": True,
+                    "privacy_cleared": None,  # unknown: chua co ApprovalRecord privacy that
                     "source": source_tag,
                 }
             )
@@ -338,7 +338,7 @@ class CvatConnector:
                         "scene_id": f"edufun_job_{job_id}",
                         "split": "val",
                         "guideline_version": guideline_version,
-                        "privacy_cleared": True,
+                        "privacy_cleared": None,  # unknown: chua co ApprovalRecord privacy that
                         "source": "cvat_local_cache",
                     }
                 )

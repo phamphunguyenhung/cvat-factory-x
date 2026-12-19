@@ -39,9 +39,28 @@ def test_release_approve_requires_real_approver(capsys):
     assert "approver" in capsys.readouterr().out
 
 
-def test_demo_reaches_validated_without_approval(capsys):
+def test_demo_reaches_validated_without_approval(capsys, tmp_path, monkeypatch):
+    # artifacts/ rieng (tmp) de tranh khoa file mlflow.db tren Windows
+    real = cli.ControlTowerConfig.auto_discover()
+    tmp_cfg = real.model_copy(update={"artifacts_dir": tmp_path / "artifacts",
+                                      "db_path": tmp_path / "artifacts" / "control_tower.sqlite"})
+    monkeypatch.setattr(cli.ControlTowerConfig, "auto_discover", classmethod(lambda cls: tmp_cfg))
     rc = cli.main(["demo"])
     out = capsys.readouterr().out
     assert rc == 0
     assert "DUNG o VALIDATED" in out
     assert "HOLD" in out and "simulated" in out
+
+
+def test_same_person_cannot_approve_both_roles(capsys):
+    class _Gate:
+        def submit_approval(self, *a, **k):
+            raise AssertionError("khong duoc ghi approval")
+
+    class _A:
+        approver = "alice"
+        privacy_approver = None
+        same_person_ok = False
+
+    assert cli._submit_dual_approval(_Gate(), None, "rel", _A()) is False
+    assert "2 nguoi khac nhau" in capsys.readouterr().out

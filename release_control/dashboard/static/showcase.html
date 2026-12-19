@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase Control Tower</title>
+<link rel="stylesheet" href="/api/showcase/asset/showcase.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="kv"><span>MISSION</span><b id="t-mission">—</b></div>
+    <div class="kv"><span>DATASET</span><b id="t-dataset">—</b></div>
+    <div class="kv"><span>CVAT</span><b id="t-cvat">—</b></div>
+    <div class="kv"><span>MODEL</span><b id="t-model">—</b></div>
+    <div class="kv"><span>AUDIT</span><b id="t-audit">—</b></div>
+    <div id="mode" class="mode">—</div>
+  </header>
+
+  <main>
+    <section id="left" class="panel">
+      <h2>CAMERA</h2>
+      <div class="toggles" id="modes">
+        <button data-mode="raw" class="on">RAW</button>
+        <button data-mode="ai">AI PRELABEL</button>
+        <button data-mode="reviewed">REVIEWED</button>
+        <button data-mode="diff">DIFF</button>
+      </div>
+      <div id="camwrap"><img id="cam" alt="frame" hidden><div id="camempty">Chưa có ảnh — bấm START NEW MISSION.</div></div>
+      <div class="frames" id="frames"></div>
+    </section>
+
+    <section id="center" class="panel">
+      <h2>PIPELINE</h2>
+      <ol id="pipeline"></ol>
+      <div id="stage-view"></div>
+    </section>
+
+    <section id="right" class="panel">
+      <h2>METRICS</h2>
+      <dl id="metrics"></dl>
+    </section>
+  </main>
+
+  <section id="explain" class="panel">
+    <div><b>Điều gì đã đổi?</b><p id="ex-what">—</p></div>
+    <div><b>Vì sao quan trọng?</b><p id="ex-why">—</p></div>
+    <div><b>Bằng chứng nào?</b><p id="ex-proof">—</p></div>
+  </section>
+  <aside id="notes" hidden><b>SPEAKER NOTES (N)</b><p id="notes-text">—</p></aside>
+
+  <footer>
+    <div id="timeline" class="panel"><h2>TIMELINE</h2><ul id="events"></ul></div>
+    <nav id="actions">
+      <div class="row main">
+        <button data-act="start">START NEW MISSION</button>
+        <button data-act="annotate">LET AI ANNOTATE</button>
+        <button data-act="review">REVIEW PRIORITIES</button>
+        <button data-act="gate">TEST QUALITY GATE</button>
+        <button data-act="trace">TRACE &amp; RECOVER</button>
+      </div>
+      <div class="row aux">
+        <button id="back">BACK</button><button id="next">NEXT</button>
+        <button id="reset" class="warn">RESET SHOWCASE</button>
+        <a id="open-cvat" target="_blank" rel="noopener">OPEN CVAT</a>
+        <button id="evidence">VIEW EVIDENCE</button>
+        <span id="msg" role="status"></span>
+      </div>
+    </nav>
+  </footer>
+</div>
+<script src="/api/showcase/asset/showcase.js"></script>
+</body>
+</html>

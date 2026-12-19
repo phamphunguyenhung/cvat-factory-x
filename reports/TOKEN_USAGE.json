@@ -1,0 +1,98 @@
+{
+  "measured_at": "2026-11-19T12:32:13+07:00",
+  "method": "passive read of transcript.jsonl (main) + harness-reported subagent_tokens; no nested CLI",
+  "main_session": {
+    "assistant_calls": 95,
+    "first_ts": "2026-11-19T04:42:51.234Z",
+    "last_ts": "2026-11-19T05:32:12.775Z",
+    "input_tokens": 238,
+    "output_tokens": 95549,
+    "cache_creation_input_tokens": 456035,
+    "cache_read_input_tokens": 16266607,
+    "note": "cache_read_input_tokens = context re-read from cache, not new tokens"
+  },
+  "subagents": {
+    "runs": 19,
+    "total_tokens": 1520490,
+    "detail": [
+      {
+        "task": "copy-factory-source",
+        "tokens": 80610
+      },
+      {
+        "task": "copy-env",
+        "tokens": 76415
+      },
+      {
+        "task": "copy-lab-reference",
+        "tokens": 70233
+      },
+      {
+        "task": "demo-dataset v1 (tu sinh, da bo)",
+        "tokens": 59605
+      },
+      {
+        "task": "demo-dataset v2 (du lieu lab that)",
+        "tokens": 64840
+      },
+      {
+        "task": "cli+dotenv",
+        "tokens": 93446
+      },
+      {
+        "task": "scale-module",
+        "tokens": 59669
+      },
+      {
+        "task": "docs+scripts",
+        "tokens": 58600
+      },
+      {
+        "task": "dashboard v1",
+        "tokens": 75967
+      },
+      {
+        "task": "cvat-session",
+        "tokens": 75439
+      },
+      {
+        "task": "prelabel+routing",
+        "tokens": 68656
+      },
+      {
+        "task": "audit+write-guard+audit-codebase",
+        "tokens": 109633
+      },
+      {
+        "task": "dashboard agent-console",
+        "tokens": 70111
+      },
+      {
+        "task": "pull+live",
+        "tokens": 105706
+      },
+      {
+        "task": "fix-audit-blockers",
+        "tokens": 99293
+      },
+      {
+        "task": "review-experience",
+        "tokens": 68744
+      },
+      {
+        "task": "showcase-ui",
+        "tokens": 73806
+      },
+      {
+        "task": "demo-qa",
+        "tokens": 85583
+      },
+      {
+        "task": "showcase-orchestrator",
+        "tokens": 124134
+      }
+    ],
+    "note": "total per run as reported; no input/output split"
+  },
+  "estimated_fresh_tokens": 2072312
+}

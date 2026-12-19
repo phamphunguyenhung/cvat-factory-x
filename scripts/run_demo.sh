@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,4 +15,4 @@ python -X utf8 -m release_control.cli demo
 
 echo
 echo "Mở dashboard:"
-echo "  python -X utf8 -m uvicorn dashboard.app:app --port 8765"
+echo "  python -X utf8 -m uvicorn release_control.dashboard.app:app --port 8765"
